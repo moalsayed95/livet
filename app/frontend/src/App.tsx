@@ -260,9 +260,6 @@ const App: React.FC = () => {
     <div className="App">
       <header className="App-header">
         <h1>🌍 LiveT Translation</h1>
-
-        <p>Real-time Translation with Natural Language Instructions</p>
-
         <div className="status-indicator">
           <div className={`status-dot ${state.isConnected ? 'connected' : 'disconnected'}`} />
           <span>
