@@ -7,29 +7,7 @@ interface TranslationState {
   isTranslating: boolean;
   error: string | null;
   lastTranslation: string | null;
-  sourceLanguage: string;
-  targetLanguage: string;
 }
-
-interface Language {
-  code: string;
-  name: string;
-}
-
-const SUPPORTED_LANGUAGES: Language[] = [
-  { code: 'en', name: 'English' },
-  { code: 'de', name: 'German' },
-  { code: 'es', name: 'Spanish' },
-  { code: 'fr', name: 'French' },
-  { code: 'it', name: 'Italian' },
-  { code: 'pt', name: 'Portuguese' },
-  { code: 'nl', name: 'Dutch' },
-  { code: 'pl', name: 'Polish' },
-  { code: 'ru', name: 'Russian' },
-  { code: 'ja', name: 'Japanese' },
-  { code: 'ko', name: 'Korean' },
-  { code: 'zh', name: 'Chinese' }
-];
 
 const App: React.FC = () => {
   const [state, setState] = useState<TranslationState>({
@@ -37,9 +15,7 @@ const App: React.FC = () => {
     isRecording: false,
     isTranslating: false,
     error: null,
-    lastTranslation: null,
-    sourceLanguage: 'en',
-    targetLanguage: 'de'
+    lastTranslation: null
   });
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -56,21 +32,7 @@ const App: React.FC = () => {
         console.log('🔌 Connected to translation service');
         setState(prev => ({ ...prev, isConnected: true, error: null }));
 
-        // Send language configuration immediately before any session initialization
-        const sourceLanguageName = SUPPORTED_LANGUAGES.find(l => l.code === state.sourceLanguage)?.name || 'English';
-        const targetLanguageName = SUPPORTED_LANGUAGES.find(l => l.code === state.targetLanguage)?.name || 'German';
-
-        ws.send(JSON.stringify({
-          type: 'language.configure',
-          sourceLanguage: state.sourceLanguage,
-          targetLanguage: state.targetLanguage,
-          sourceLanguageName: sourceLanguageName,
-          targetLanguageName: targetLanguageName
-        }));
-
-        console.log(`🌍 Pre-configuring languages: ${sourceLanguageName} ↔ ${targetLanguageName}`);
-
-        // Initialize session with basic configuration - backend will inject language instructions
+        // Initialize session with basic configuration
         ws.send(JSON.stringify({
           type: 'session.update',
           session: {
@@ -91,7 +53,7 @@ const App: React.FC = () => {
 
           switch (message.type) {
             case 'session.created':
-              console.log('✅ Session created with pre-configured languages');
+              console.log('✅ Session created - ready for natural language translation');
               break;
             case 'response.audio.delta':
               // Play translated audio
@@ -271,36 +233,6 @@ const App: React.FC = () => {
     }
   };
 
-  const handleLanguageChange = (type: 'source' | 'target', languageCode: string) => {
-    setState(prev => ({
-      ...prev,
-      [type === 'source' ? 'sourceLanguage' : 'targetLanguage']: languageCode
-    }));
-
-    // If connected, reconnect to update language settings
-    if (state.isConnected) {
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
-      setTimeout(() => connectWebSocket(), 100);
-    }
-  };
-
-  const swapLanguages = () => {
-    setState(prev => ({
-      ...prev,
-      sourceLanguage: prev.targetLanguage,
-      targetLanguage: prev.sourceLanguage
-    }));
-
-    // If connected, reconnect to update language settings
-    if (state.isConnected) {
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
-      setTimeout(() => connectWebSocket(), 100);
-    }
-  };
 
   // Cleanup on unmount
   useEffect(() => {
@@ -319,47 +251,7 @@ const App: React.FC = () => {
       <header className="App-header">
         <h1>🌍 LiveT Translation</h1>
 
-        {/* Language Selection */}
-        <div className="language-selector">
-          <div className="language-dropdown">
-            <label htmlFor="source-language">From:</label>
-            <select
-              id="source-language"
-              value={state.sourceLanguage}
-              onChange={(e) => handleLanguageChange('source', e.target.value)}
-              disabled={state.isRecording}
-            >
-              {SUPPORTED_LANGUAGES.map(lang => (
-                <option key={lang.code} value={lang.code}>{lang.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <button
-            className="swap-button"
-            onClick={swapLanguages}
-            disabled={state.isRecording}
-            title="Swap languages"
-          >
-            ⇄
-          </button>
-
-          <div className="language-dropdown">
-            <label htmlFor="target-language">To:</label>
-            <select
-              id="target-language"
-              value={state.targetLanguage}
-              onChange={(e) => handleLanguageChange('target', e.target.value)}
-              disabled={state.isRecording}
-            >
-              {SUPPORTED_LANGUAGES.map(lang => (
-                <option key={lang.code} value={lang.code}>{lang.name}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <p>Real-time {SUPPORTED_LANGUAGES.find(l => l.code === state.sourceLanguage)?.name} ↔ {SUPPORTED_LANGUAGES.find(l => l.code === state.targetLanguage)?.name} Translation</p>
+        <p>Real-time Translation with Natural Language Instructions</p>
 
         <div className="status-indicator">
           <div className={`status-dot ${state.isConnected ? 'connected' : 'disconnected'}`} />
@@ -395,18 +287,6 @@ const App: React.FC = () => {
           </div>
         )}
 
-        <div className="instructions">
-          <h3>How to use:</h3>
-          <ol>
-            <li>Select your source and target languages from the dropdowns</li>
-            <li>Click "Connect" to connect to the translation service</li>
-            <li>Click "Start Translation" to begin recording</li>
-            <li>Speak in either language - translations are automatic</li>
-            <li>Listen to the real-time translation in the target language</li>
-            <li>Use the ⇄ button to quickly swap languages</li>
-            <li>Click again to stop recording</li>
-          </ol>
-        </div>
       </header>
     </div>
   );

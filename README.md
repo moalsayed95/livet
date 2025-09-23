@@ -154,11 +154,3 @@ The system is designed for extensibility with:
 3. Make your changes
 4. Test thoroughly
 5. Submit a pull request
-
-## License
-
-MIT License - See LICENSE file for details
-
----
-
-Built with ❤️ using Azure OpenAI Realtime API

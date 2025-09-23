@@ -78,12 +78,8 @@ class TranslationMiddleTier:
     _tools_pending = {}
     _token_provider = None
 
-    # Language configuration
-    source_language: str = "en"
-    target_language: str = "de"
-    source_language_name: str = "English"
-    target_language_name: str = "German"
-    base_system_message: Optional[str] = None
+    # System message (no longer parameterized)
+    system_message: Optional[str] = None
 
     def __init__(self, endpoint: str, deployment: str, credentials: AzureKeyCredential | DefaultAzureCredential, voice_choice: Optional[str] = None):
         self.endpoint = endpoint
@@ -97,34 +93,11 @@ class TranslationMiddleTier:
             self._token_provider = get_bearer_token_provider(credentials, "https://cognitiveservices.azure.com/.default")
             self._token_provider()  # Warm up during startup
 
-    def update_language_configuration(self, source_lang: str, target_lang: str, source_name: str, target_name: str):
-        """Update language configuration and regenerate system message."""
-        self.source_language = source_lang
-        self.target_language = target_lang
-        self.source_language_name = source_name
-        self.target_language_name = target_name
-
-        # Update system message with new languages
-        if self.base_system_message:
-            self.system_message = self.base_system_message.replace(
-                "{source_language}", self.source_language_name
-            ).replace(
-                "{target_language}", self.target_language_name
-            )
-            logger.info(f"Updated system message with languages: {source_name} <-> {target_name}")
-            logger.debug(f"System message preview: {self.system_message[:200]}...")
-
-        logger.info(f"Updated language configuration: {source_name} <-> {target_name}")
-
-    def set_base_system_message(self, message: str):
-        """Set the base system message template with language placeholders."""
-        self.base_system_message = message
-        self.update_language_configuration(
-            self.source_language,
-            self.target_language,
-            self.source_language_name,
-            self.target_language_name
-        )
+    def set_system_message(self, message: str):
+        """Set the system message for translation instructions."""
+        self.system_message = message
+        logger.info("System message set for natural language translation")
+        logger.debug(f"System message preview: {self.system_message[:200]}...")
 
     async def _process_message_to_client(self, msg: str, client_ws: web.WebSocketResponse, server_ws: web.WebSocketResponse) -> Optional[str]:
         """Process messages from Azure OpenAI to client."""
@@ -207,35 +180,11 @@ class TranslationMiddleTier:
         updated_message = msg.data
         if message is not None:
             match message["type"]:
-                case "language.configure":
-                    # Handle language configuration from client
-                    self.update_language_configuration(
-                        message.get("sourceLanguage", "en"),
-                        message.get("targetLanguage", "de"),
-                        message.get("sourceLanguageName", "English"),
-                        message.get("targetLanguageName", "German")
-                    )
-
-                    # Create a session update message with the configured language instructions
-                    # and return it to be sent to Azure OpenAI
-                    session_update = {
-                        "type": "session.update",
-                        "session": {
-                            "instructions": self.system_message,
-                            "voice": self.voice_choice,
-                            "temperature": self.temperature or 0.3,
-                            "max_response_output_tokens": self.max_tokens or 800,
-                            "tool_choice": "auto" if len(self.tools) > 0 else "none",
-                            "tools": [tool.schema for tool in self.tools.values()]
-                        }
-                    }
-                    return json.dumps(session_update)
-
                 case "session.update":
                     session = message["session"]
                     if self.system_message is not None:
                         session["instructions"] = self.system_message
-                        logger.info(f"Setting session instructions for {self.source_language_name} <-> {self.target_language_name}")
+                        logger.info("Setting session instructions for natural language translation")
                         logger.debug(f"Instructions preview: {self.system_message[:150]}...")
                     if self.temperature is not None:
                         session["temperature"] = self.temperature

@@ -60,17 +60,9 @@ class Settings:
 
     # Translation Settings
     @property
-    def default_source_language(self) -> str:
-        return os.environ.get("DEFAULT_SOURCE_LANGUAGE", "en")
-
-    @property
-    def default_target_language(self) -> str:
-        return os.environ.get("DEFAULT_TARGET_LANGUAGE", "de")
-
-    @property
     def supported_languages(self) -> list:
-        """Supported language codes for translation."""
-        return ["en", "de", "es", "fr", "it", "pt", "ru", "ja", "ko", "zh"]
+        """Supported language codes for translation reference."""
+        return ["en", "de", "es", "fr", "it", "pt", "ru", "ja", "ko", "zh", "nl", "pl"]
 
     # Logging Settings
     @property

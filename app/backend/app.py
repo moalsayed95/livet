@@ -114,9 +114,9 @@ def _setup_translation_middleware(credentials) -> TranslationMiddleTier:
         )
 
         # Configure middleware parameters for translation
-        middleware.temperature = 0.3  # Lower temperature for more consistent translations
-        middleware.max_tokens = 800   # Reasonable limit for translation responses
-        middleware.set_base_system_message(TRANSLATION_SYSTEM_MESSAGE)
+        middleware.temperature = 0.7 
+        middleware.max_tokens = 800 
+        middleware.set_system_message(TRANSLATION_SYSTEM_MESSAGE)
 
         logger.debug("Translation middleware configured successfully")
         return middleware
@@ -149,13 +149,12 @@ async def supported_languages_endpoint(request: web.Request) -> web.Response:
     set_request_id()
     return web.json_response({
         "supported_languages": settings.supported_languages,
-        "default_source": settings.default_source_language,
-        "default_target": settings.default_target_language,
-        "pairs": [
-            {"source": "en", "target": "de", "name": "English ↔ German"},
-            {"source": "en", "target": "es", "name": "English ↔ Spanish"},
-            {"source": "en", "target": "fr", "name": "English ↔ French"},
-            # Add more pairs as needed
+        "message": "Any language pair supported - just say 'translate [language A] to [language B]'",
+        "examples": [
+            "translate German to English",
+            "translate Spanish to French",
+            "translate Japanese to Korean",
+            "translate Chinese to English"
         ]
     })
 
