@@ -1,0 +1,231 @@
+"""
+LiveT Real-time Translation Backend Application.
+Provides seamless bidirectional translation via Azure OpenAI Realtime API.
+"""
+
+import signal
+import sys
+from aiohttp import web
+from aiohttp_cors import setup as cors_setup, ResourceOptions
+from azure.core.credentials import AzureKeyCredential
+from azure.identity import AzureDeveloperCliCredential, DefaultAzureCredential
+
+from config.settings import settings
+from utils.logger import setup_logging, get_logger, set_request_id
+from prompts.translation_prompts import TRANSLATION_SYSTEM_MESSAGE
+from rtmt import TranslationMiddleTier
+
+
+# Setup logging first
+setup_logging(settings.log_level, settings.enable_debug_logging)
+logger = get_logger(__name__)
+
+
+async def create_app() -> web.Application:
+    """
+    Create and configure the aiohttp application.
+
+    Returns:
+        Configured aiohttp application
+
+    Raises:
+        ConfigurationError: If required configuration is missing
+    """
+    try:
+        logger.info("Starting LiveT translation backend")
+
+        # Create application with proper configuration
+        app = web.Application(
+            client_max_size=settings.max_request_size_mb * 1024 * 1024,
+            middlewares=[request_logging_middleware, error_handling_middleware]
+        )
+
+        # Setup CORS
+        _setup_cors(app)
+
+        # Setup credentials
+        credentials = _setup_credentials()
+
+        # Setup translation middleware
+        translation_middleware = _setup_translation_middleware(credentials)
+
+        # Attach translation endpoint
+        translation_middleware.attach_to_app(app, "/translate")
+
+        # Setup health check routes
+        _setup_routes(app)
+
+        logger.info("LiveT translation backend created successfully")
+        logger.info("Translation endpoint available at /translate")
+        logger.info("Health check available at /health")
+        return app
+
+    except Exception as e:
+        logger.error(f"Failed to create application: {e}")
+        raise
+
+
+def _setup_cors(app: web.Application) -> None:
+    """Setup CORS configuration."""
+    cors_setup(app, defaults={
+        "*": ResourceOptions(
+            allow_credentials=True,
+            expose_headers="*",
+            allow_headers="*",
+            allow_methods="*"
+        )
+    })
+    logger.debug("CORS configured")
+
+
+def _setup_credentials():
+    """Setup Azure credentials with fallback."""
+    try:
+        credential = None
+        if not settings.azure_openai_api_key:
+            if settings.azure_tenant_id:
+                logger.info("Using AzureDeveloperCliCredential with tenant_id")
+                credential = AzureDeveloperCliCredential(
+                    tenant_id=settings.azure_tenant_id, process_timeout=60
+                )
+            else:
+                logger.info("Using DefaultAzureCredential")
+                credential = DefaultAzureCredential()
+        else:
+            logger.info("Using Azure OpenAI API key authentication")
+            credential = AzureKeyCredential(settings.azure_openai_api_key)
+
+        logger.debug("Azure credentials configured successfully")
+        return credential
+
+    except Exception as e:
+        logger.error(f"Failed to setup credentials: {e}")
+        raise
+
+
+def _setup_translation_middleware(credentials) -> TranslationMiddleTier:
+    """Setup translation middleware."""
+    try:
+        middleware = TranslationMiddleTier(
+            credentials=credentials,
+            endpoint=settings.azure_openai_endpoint,
+            deployment=settings.azure_openai_realtime_deployment,
+            voice_choice=settings.azure_openai_voice_choice
+        )
+
+        # Configure middleware parameters for translation
+        middleware.temperature = 0.3  # Lower temperature for more consistent translations
+        middleware.max_tokens = 800   # Reasonable limit for translation responses
+        middleware.set_base_system_message(TRANSLATION_SYSTEM_MESSAGE)
+
+        logger.debug("Translation middleware configured successfully")
+        return middleware
+
+    except Exception as e:
+        logger.error(f"Failed to setup translation middleware: {e}")
+        raise
+
+
+def _setup_routes(app: web.Application) -> None:
+    """Setup application routes."""
+    app.router.add_get("/health", health_check)
+    app.router.add_get("/languages", supported_languages_endpoint)
+    logger.debug("Routes configured")
+
+
+async def health_check(request: web.Request) -> web.Response:
+    """Health check endpoint."""
+    set_request_id()
+    return web.json_response({
+        "status": "healthy",
+        "service": "livet-translation",
+        "version": "1.0.0",
+        "supported_languages": settings.supported_languages
+    })
+
+
+async def supported_languages_endpoint(request: web.Request) -> web.Response:
+    """Return supported language pairs."""
+    set_request_id()
+    return web.json_response({
+        "supported_languages": settings.supported_languages,
+        "default_source": settings.default_source_language,
+        "default_target": settings.default_target_language,
+        "pairs": [
+            {"source": "en", "target": "de", "name": "English ↔ German"},
+            {"source": "en", "target": "es", "name": "English ↔ Spanish"},
+            {"source": "en", "target": "fr", "name": "English ↔ French"},
+            # Add more pairs as needed
+        ]
+    })
+
+
+@web.middleware
+async def request_logging_middleware(request: web.Request, handler):
+    """Middleware for request logging."""
+    set_request_id()
+
+    if request.path != "/health":  # Don't log health checks
+        logger.info(f"Incoming {request.method} request to {request.path}")
+
+    try:
+        response = await handler(request)
+        if request.path != "/health":
+            logger.info(f"Request completed with status {response.status}")
+        return response
+    except Exception as e:
+        logger.error(f"Request failed with error: {e}")
+        raise
+
+
+@web.middleware
+async def error_handling_middleware(request: web.Request, handler):
+    """Middleware for error handling."""
+    try:
+        return await handler(request)
+    except web.HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Unhandled error in request handler: {e}")
+        return web.json_response(
+            {"error": "Internal server error", "message": str(e)},
+            status=500
+        )
+
+
+def setup_signal_handlers():
+    """Setup signal handlers for graceful shutdown."""
+    def signal_handler(signum, frame):
+        logger.info(f"Received signal {signum}, shutting down gracefully...")
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+
+
+def main():
+    """Main application entry point."""
+    try:
+        setup_signal_handlers()
+
+        # Create the app synchronously using asyncio.run
+        import asyncio
+        app = asyncio.run(create_app())
+
+        logger.info(f"Starting server on {settings.server_host}:{settings.server_port}")
+
+        # Run the web app (this handles its own event loop)
+        web.run_app(
+            app,
+            host=settings.server_host,
+            port=settings.server_port,
+            access_log=logger
+        )
+
+    except Exception as e:
+        logger.error(f"Failed to start server: {e}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
