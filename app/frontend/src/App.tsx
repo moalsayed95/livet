@@ -22,6 +22,7 @@ const App: React.FC = () => {
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioQueueRef = useRef<Float32Array[]>([]);
   const isPlayingRef = useRef<boolean>(false);
+  const currentResponseRef = useRef<string>('');
 
   // WebSocket connection management
   const connectWebSocket = () => {
@@ -62,11 +63,12 @@ const App: React.FC = () => {
               }
               break;
             case 'response.audio_transcript.delta':
-              // Display translation text
+              // Accumulate deltas for current response only
               if (message.delta) {
+                currentResponseRef.current += message.delta;
                 setState(prev => ({
                   ...prev,
-                  lastTranslation: (prev.lastTranslation || '') + message.delta
+                  lastTranslation: currentResponseRef.current
                 }));
               }
               break;
@@ -74,7 +76,13 @@ const App: React.FC = () => {
               setState(prev => ({ ...prev, isTranslating: false }));
               break;
             case 'input_audio_buffer.speech_started':
-              setState(prev => ({ ...prev, isTranslating: true }));
+              setState(prev => ({
+                ...prev,
+                isTranslating: true,
+                lastTranslation: null  // Clear previous translation when new speech starts
+              }));
+              // Clear current response for new translation
+              currentResponseRef.current = '';
               // Clear audio queue for new translation
               audioQueueRef.current = [];
               isPlayingRef.current = false;
@@ -243,6 +251,8 @@ const App: React.FC = () => {
       if (audioContextRef.current) {
         audioContextRef.current.close();
       }
+      // Clear response ref
+      currentResponseRef.current = '';
     };
   }, []);
 
