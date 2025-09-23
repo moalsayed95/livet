@@ -1,0 +1,14 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "aiohttp==3.9.3",
+    "aiohttp-cors==0.7.0",
+    "asyncio-mqtt==0.16.2",
+    "azure-core==1.30.2",
+    "azure-identity==1.16.1",
+    "python-dotenv==1.0.1",
+]
