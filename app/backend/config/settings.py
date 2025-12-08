@@ -37,8 +37,8 @@ class Settings:
 
     @property
     def azure_openai_voice_choice(self) -> str:
-        # Use a clear voice optimized for translation
-        return os.environ.get("AZURE_OPENAI_REALTIME_VOICE_CHOICE", "nova")
+        # Valid voices: alloy, ash, ballad, coral, echo, sage, shimmer, verse
+        return os.environ.get("AZURE_OPENAI_REALTIME_VOICE_CHOICE", "alloy")
 
     # Azure Tenant Settings
     @property
@@ -60,18 +60,58 @@ class Settings:
 
     # Translation Settings
     @property
-    def supported_languages(self) -> list:
-        """Supported language codes for translation reference."""
-        return ["en", "de", "es", "fr", "it", "pt", "ru", "ja", "ko", "zh", "nl", "pl"]
+    def supported_languages(self) -> dict:
+        """
+        Supported languages with full names for translation.
+        Key: language code, Value: full language name
+        """
+        return {
+            "en": "English",
+            "de": "German",
+            "es": "Spanish",
+            "fr": "French",
+            "it": "Italian",
+            "pt": "Portuguese",
+            "ru": "Russian",
+            "ja": "Japanese",
+            "ko": "Korean",
+            "zh": "Chinese (Mandarin)",
+            "nl": "Dutch",
+            "pl": "Polish",
+            "ar": "Arabic",
+            "hi": "Hindi",
+            "tr": "Turkish",
+            "sv": "Swedish",
+            "da": "Danish",
+            "no": "Norwegian",
+            "fi": "Finnish",
+            "el": "Greek",
+            "he": "Hebrew",
+            "th": "Thai",
+            "vi": "Vietnamese",
+            "id": "Indonesian",
+            "ms": "Malay",
+            "cs": "Czech",
+            "hu": "Hungarian",
+            "ro": "Romanian",
+            "uk": "Ukrainian",
+            "bg": "Bulgarian"
+        }
+    
+    def get_language_name(self, code: str) -> str:
+        """Get the full language name from code."""
+        return self.supported_languages.get(code, code)
 
     # Logging Settings
     @property
     def log_level(self) -> str:
-        return os.environ.get("LOG_LEVEL", "INFO")
+        # Default to DEBUG for troubleshooting
+        return os.environ.get("LOG_LEVEL", "DEBUG")
 
     @property
     def enable_debug_logging(self) -> bool:
-        return os.environ.get("ENABLE_DEBUG_LOGGING", "false").lower() == "true"
+        # Enable debug by default for troubleshooting
+        return os.environ.get("ENABLE_DEBUG_LOGGING", "true").lower() == "true"
 
     def _get_required(self, key: str) -> str:
         """Get required environment variable or raise error."""

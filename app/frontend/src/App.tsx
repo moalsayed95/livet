@@ -1,6 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import './App.css';
 
+interface Language {
+  code: string;
+  name: string;
+}
+
 interface TranslationState {
   isConnected: boolean;
   isRecording: boolean;
@@ -10,6 +15,12 @@ interface TranslationState {
 }
 
 const App: React.FC = () => {
+  // Language selection state
+  const [languages, setLanguages] = useState<Language[]>([]);
+  const [nativeLanguage, setNativeLanguage] = useState<string>('en');
+  const [targetLanguage, setTargetLanguage] = useState<string>('de');
+  const [languagesLoaded, setLanguagesLoaded] = useState<boolean>(false);
+
   const [state, setState] = useState<TranslationState>({
     isConnected: false,
     isRecording: false,
@@ -23,21 +34,54 @@ const App: React.FC = () => {
   const audioQueueRef = useRef<Float32Array[]>([]);
   const isPlayingRef = useRef<boolean>(false);
   const currentResponseRef = useRef<string>('');
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
 
-  // WebSocket connection management
+  // Fetch available languages on mount
+  useEffect(() => {
+    const fetchLanguages = async () => {
+      try {
+        console.log('🌍 Fetching available languages...');
+        const response = await fetch('http://localhost:8766/languages');
+        const data = await response.json();
+        
+        console.log('📋 Languages received:', data.languages);
+        setLanguages(data.languages);
+        
+        // Set defaults if provided
+        if (data.default_native) setNativeLanguage(data.default_native);
+        if (data.default_target) setTargetLanguage(data.default_target);
+        
+        setLanguagesLoaded(true);
+      } catch (error) {
+        console.error('Failed to fetch languages:', error);
+        setState(prev => ({ ...prev, error: 'Failed to load languages' }));
+      }
+    };
+    
+    fetchLanguages();
+  }, []);
+
+  // WebSocket connection management with language parameters
   const connectWebSocket = () => {
     try {
-      const ws = new WebSocket('ws://localhost:8766/translate');
+      // Pass language selection as query parameters
+      const wsUrl = `ws://localhost:8766/translate?native=${nativeLanguage}&target=${targetLanguage}`;
+      console.log(`🔌 Connecting with languages: native=${nativeLanguage}, target=${targetLanguage}`);
+      console.log(`🔗 WebSocket URL: ${wsUrl}`);
+      
+      const ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
         console.log('🔌 Connected to translation service');
+        console.log(`🌍 Translation configured: ${nativeLanguage} <-> ${targetLanguage}`);
         setState(prev => ({ ...prev, isConnected: true, error: null }));
 
         // Initialize session with basic configuration
         ws.send(JSON.stringify({
           type: 'session.update',
           session: {
-            voice: 'nova',
+            voice: 'alloy',
             input_audio_format: 'pcm16',
             output_audio_format: 'pcm16',
             input_audio_transcription: {
@@ -52,9 +96,15 @@ const App: React.FC = () => {
           const message = JSON.parse(event.data);
           console.log('📨 Received:', message.type);
 
+          // Log full message for debugging
+          if (message.type === 'error') {
+            console.error('❌ Error from server:', JSON.stringify(message, null, 2));
+          }
+
           switch (message.type) {
             case 'session.created':
-              console.log('✅ Session created - ready for natural language translation');
+              console.log('✅ Session created - translation ready!');
+              console.log(`🎯 Languages: ${nativeLanguage} <-> ${targetLanguage}`);
               break;
             case 'response.audio.delta':
               // Play translated audio
@@ -95,7 +145,7 @@ const App: React.FC = () => {
 
       ws.onclose = () => {
         console.log('🔌 Disconnected from translation service');
-        setState(prev => ({ ...prev, isConnected: false }));
+        setState(prev => ({ ...prev, isConnected: false, isRecording: false }));
       };
 
       ws.onerror = (error) => {
@@ -107,6 +157,18 @@ const App: React.FC = () => {
     } catch (error) {
       setState(prev => ({ ...prev, error: 'Failed to connect' }));
     }
+  };
+
+  // Disconnect WebSocket
+  const disconnectWebSocket = () => {
+    if (state.isRecording) {
+      stopRecording();
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    setState(prev => ({ ...prev, isConnected: false }));
   };
 
   // Audio handling - queue audio chunks for sequential playback
@@ -186,11 +248,14 @@ const App: React.FC = () => {
         }
       });
 
+      mediaStreamRef.current = stream;
+
       const audioContext = new AudioContext({ sampleRate: 24000 });
       audioContextRef.current = audioContext;
 
       const source = audioContext.createMediaStreamSource(stream);
       const processor = audioContext.createScriptProcessor(1024, 1, 1);
+      processorRef.current = processor;
 
       processor.onaudioprocess = (event) => {
         const inputBuffer = event.inputBuffer;
@@ -224,10 +289,21 @@ const App: React.FC = () => {
   };
 
   const stopRecording = () => {
-    if (audioContextRef.current) {
-      audioContextRef.current.close();
-      audioContextRef.current = null;
+    // Stop media stream tracks
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      mediaStreamRef.current = null;
     }
+    
+    // Disconnect processor
+    if (processorRef.current) {
+      processorRef.current.disconnect();
+      processorRef.current = null;
+    }
+    
+    // Close audio context (but keep it for playback)
+    // Note: We don't close audioContextRef here to allow continued playback
+    
     setState(prev => ({ ...prev, isRecording: false }));
   };
 
@@ -241,6 +317,11 @@ const App: React.FC = () => {
     }
   };
 
+  // Get language name from code
+  const getLanguageName = (code: string): string => {
+    const lang = languages.find(l => l.code === code);
+    return lang ? lang.name : code;
+  };
 
   // Cleanup on unmount
   useEffect(() => {
@@ -251,7 +332,9 @@ const App: React.FC = () => {
       if (audioContextRef.current) {
         audioContextRef.current.close();
       }
-      // Clear response ref
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      }
       currentResponseRef.current = '';
     };
   }, []);
@@ -260,10 +343,84 @@ const App: React.FC = () => {
     <div className="App">
       <header className="App-header">
         <h1>🌍 LiveT Translation</h1>
+        <p className="subtitle">Real-time voice translation</p>
+        
+        {/* Language Selection */}
+        <div className="language-selection">
+          <div className="language-selector">
+            <label htmlFor="native-language">I speak:</label>
+            <select
+              id="native-language"
+              value={nativeLanguage}
+              onChange={(e) => {
+                setNativeLanguage(e.target.value);
+                console.log(`🗣️ Native language changed to: ${e.target.value}`);
+                // Disconnect if connected (user needs to reconnect with new language)
+                if (state.isConnected) {
+                  disconnectWebSocket();
+                }
+              }}
+              disabled={!languagesLoaded || state.isConnected}
+              className="language-dropdown"
+            >
+              {languages.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          
+          <div className="language-swap">
+            <button
+              className="swap-button"
+              onClick={() => {
+                const temp = nativeLanguage;
+                setNativeLanguage(targetLanguage);
+                setTargetLanguage(temp);
+                console.log(`🔄 Swapped languages: ${targetLanguage} <-> ${temp}`);
+                if (state.isConnected) {
+                  disconnectWebSocket();
+                }
+              }}
+              disabled={state.isConnected}
+              title="Swap languages"
+            >
+              ⇄
+            </button>
+          </div>
+          
+          <div className="language-selector">
+            <label htmlFor="target-language">Translate to:</label>
+            <select
+              id="target-language"
+              value={targetLanguage}
+              onChange={(e) => {
+                setTargetLanguage(e.target.value);
+                console.log(`🎯 Target language changed to: ${e.target.value}`);
+                if (state.isConnected) {
+                  disconnectWebSocket();
+                }
+              }}
+              disabled={!languagesLoaded || state.isConnected}
+              className="language-dropdown"
+            >
+              {languages.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Connection indicator */}
         <div className="status-indicator">
           <div className={`status-dot ${state.isConnected ? 'connected' : 'disconnected'}`} />
           <span>
-            {state.isConnected ? 'Connected' : 'Disconnected'}
+            {state.isConnected 
+              ? `Connected: ${getLanguageName(nativeLanguage)} ↔ ${getLanguageName(targetLanguage)}` 
+              : 'Disconnected'}
           </span>
         </div>
 
@@ -273,23 +430,42 @@ const App: React.FC = () => {
           </div>
         )}
 
-        <button
-          className={`translation-button ${state.isRecording ? 'recording' : ''} ${state.isTranslating ? 'translating' : ''}`}
-          onClick={toggleTranslation}
-          disabled={!state.isConnected && state.isRecording}
-        >
-          {!state.isConnected ? (
-            '🔌 Connect'
-          ) : state.isRecording ? (
-            state.isTranslating ? '🔄 Translating...' : '🎤 Recording'
-          ) : (
-            '▶️ Start Translation'
+        {/* Action buttons */}
+        <div className="button-group">
+          <button
+            className={`translation-button ${state.isRecording ? 'recording' : ''} ${state.isTranslating ? 'translating' : ''}`}
+            onClick={toggleTranslation}
+            disabled={(!languagesLoaded) || (nativeLanguage === targetLanguage)}
+          >
+            {!state.isConnected ? (
+              '🔌 Connect & Start'
+            ) : state.isRecording ? (
+              state.isTranslating ? '🔄 Translating...' : '⏹️ Stop Recording'
+            ) : (
+              '🎤 Start Recording'
+            )}
+          </button>
+          
+          {state.isConnected && (
+            <button
+              className="disconnect-button"
+              onClick={disconnectWebSocket}
+            >
+              🔌 Disconnect
+            </button>
           )}
-        </button>
+        </div>
+
+        {/* Validation message */}
+        {nativeLanguage === targetLanguage && (
+          <div className="warning-message">
+            ⚠️ Please select different languages for translation
+          </div>
+        )}
 
         {state.lastTranslation && (
           <div className="translation-output">
-            <h3>Last Translation:</h3>
+            <h3>Translation ({getLanguageName(targetLanguage)}):</h3>
             <p>{state.lastTranslation}</p>
           </div>
         )}

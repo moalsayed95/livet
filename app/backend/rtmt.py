@@ -8,11 +8,15 @@ import json
 import logging
 from enum import Enum
 from typing import Any, Callable, Optional
+from urllib.parse import parse_qs
 
 import aiohttp
 from aiohttp import web
 from azure.core.credentials import AzureKeyCredential
 from azure.identity import DefaultAzureCredential, get_bearer_token_provider
+
+from prompts.translation_prompts import generate_translation_prompt, TRANSLATION_SYSTEM_MESSAGE
+from config.settings import settings
 
 logger = logging.getLogger("livet.rtmt")
 
@@ -103,17 +107,52 @@ class TranslationMiddleTier:
         """Process messages from Azure OpenAI to client."""
         message = json.loads(msg.data)
         updated_message = msg.data
+        
+        # DEBUG: Log all messages from Azure
+        msg_type = message.get("type", "unknown")
+        logger.info(f"📥 [AZURE→CLIENT] Message type: {msg_type}")
 
         if message is not None:
             match message["type"]:
                 case "session.created":
                     session = message["session"]
+                    # DEBUG: Log what Azure created
+                    logger.info(f"🔧 [DEBUG] Session created by Azure:")
+                    logger.info(f"    - instructions length: {len(session.get('instructions', ''))}")
+                    logger.info(f"    - voice: {session.get('voice')}")
+                    logger.info(f"    - tools: {session.get('tools', [])}")
+                    
                     session["instructions"] = ""
                     session["tools"] = []
                     session["voice"] = self.voice_choice
                     session["tool_choice"] = "none"  # Start with no tools for pure translation
                     session["max_response_output_tokens"] = None
                     updated_message = json.dumps(message)
+
+                case "session.updated":
+                    # DEBUG: This is critical - log what session update was confirmed
+                    session = message.get("session", {})
+                    instructions = session.get("instructions", "")
+                    logger.info(f"✅ [DEBUG] Session UPDATED confirmed by Azure:")
+                    logger.info(f"    - instructions length: {len(instructions)}")
+                    logger.info(f"    - instructions preview: {instructions[:300]}...")
+                    logger.info(f"    - temperature: {session.get('temperature')}")
+                    logger.info(f"    - voice: {session.get('voice')}")
+
+                case "response.audio_transcript.delta":
+                    # DEBUG: Log what the AI is saying
+                    delta = message.get("delta", "")
+                    logger.info(f"🗣️ [DEBUG] AI transcript delta: '{delta}'")
+
+                case "response.audio_transcript.done":
+                    # DEBUG: Log complete transcript
+                    transcript = message.get("transcript", "")
+                    logger.info(f"🗣️ [DEBUG] AI COMPLETE transcript: '{transcript}'")
+
+                case "conversation.item.input_audio_transcription.completed":
+                    # DEBUG: Log what the user said (transcribed)
+                    transcript = message.get("transcript", "")
+                    logger.info(f"👤 [DEBUG] USER said (transcribed): '{transcript}'")
 
                 case "response.output_item.added":
                     if "item" in message and message["item"]["type"] == "function_call":
@@ -171,36 +210,58 @@ class TranslationMiddleTier:
                             o for o in message["response"]["output"]
                             if o.get("type") != "function_call"]
                         updated_message = json.dumps(message)
+                
+                case "error":
+                    # DEBUG: Log any errors from Azure
+                    logger.error(f"❌ [DEBUG] Azure error: {message}")
 
         return updated_message
 
-    async def _process_message_to_server(self, msg: str, ws: web.WebSocketResponse) -> Optional[str]:
+    async def _process_message_to_server(self, msg: str, ws: web.WebSocketResponse, session_system_message: str) -> Optional[str]:
         """Process messages from client to Azure OpenAI."""
         message = json.loads(msg.data)
         updated_message = msg.data
+        
+        # DEBUG: Log all messages going to Azure
+        msg_type = message.get("type", "unknown")
+        logger.info(f"📤 [CLIENT→AZURE] Message type: {msg_type}")
+        
         if message is not None:
             match message["type"]:
                 case "session.update":
                     session = message["session"]
-                    if self.system_message is not None:
-                        session["instructions"] = self.system_message
-                        logger.info("Setting session instructions for natural language translation")
-                        logger.debug(f"Instructions preview: {self.system_message[:150]}...")
+                    
+                    # DEBUG: Log what we're about to inject
+                    logger.info(f"🔧 [DEBUG] Injecting system message into session.update:")
+                    logger.info(f"    - System message length: {len(session_system_message)}")
+                    logger.info(f"    - System message preview:\n{session_system_message[:500]}")
+                    
+                    # Use session-specific system message (with language pair)
+                    session["instructions"] = session_system_message
+                    
                     if self.temperature is not None:
                         session["temperature"] = self.temperature
+                        logger.info(f"    - Setting temperature: {self.temperature}")
                     if self.max_tokens is not None:
                         session["max_response_output_tokens"] = self.max_tokens
+                        logger.info(f"    - Setting max_tokens: {self.max_tokens}")
                     if self.disable_audio is not None:
                         session["disable_audio"] = self.disable_audio
                     if self.voice_choice is not None:
                         session["voice"] = self.voice_choice
+                        logger.info(f"    - Setting voice: {self.voice_choice}")
                     session["tool_choice"] = "auto" if len(self.tools) > 0 else "none"
                     session["tools"] = [tool.schema for tool in self.tools.values()]
+                    
                     updated_message = json.dumps(message)
+                    
+                    # DEBUG: Log the final message being sent
+                    logger.info(f"📤 [DEBUG] Final session.update being sent to Azure:")
+                    logger.info(f"    - Full message length: {len(updated_message)}")
 
         return updated_message
 
-    async def _forward_messages(self, ws: web.WebSocketResponse):
+    async def _forward_messages(self, ws: web.WebSocketResponse, session_system_message: str):
         """Forward messages between client and Azure OpenAI."""
         async with aiohttp.ClientSession(base_url=self.endpoint) as session:
             params = {"api-version": self.api_version, "deployment": self.deployment}
@@ -216,7 +277,7 @@ class TranslationMiddleTier:
                 async def from_client_to_server():
                     async for msg in ws:
                         if msg.type == aiohttp.WSMsgType.TEXT:
-                            new_msg = await self._process_message_to_server(msg, ws)
+                            new_msg = await self._process_message_to_server(msg, ws, session_system_message)
                             if new_msg is not None:
                                 await target_ws.send_str(new_msg)
                         else:
@@ -245,13 +306,34 @@ class TranslationMiddleTier:
                     logger.error("Error in translation session: %s", e)
 
     async def _websocket_handler(self, request: web.Request):
-        """Handle WebSocket connections for translation."""
+        """Handle WebSocket connections for translation with language parameters."""
         ws = web.WebSocketResponse()
         await ws.prepare(request)
 
-        logger.info("New translation session started")
+        # Extract language parameters from query string
+        native_lang_code = request.query.get('native', '')
+        target_lang_code = request.query.get('target', '')
+        
+        logger.info(f"🌍 New translation session - Native: '{native_lang_code}', Target: '{target_lang_code}'")
+        
+        # Generate session-specific system message based on language selection
+        if native_lang_code and target_lang_code:
+            # Convert language codes to full names
+            native_lang_name = settings.get_language_name(native_lang_code)
+            target_lang_name = settings.get_language_name(target_lang_code)
+            
+            logger.info(f"🔧 Configuring translation: {native_lang_name} <-> {target_lang_name}")
+            
+            # Generate dynamic prompt for this session
+            session_system_message = generate_translation_prompt(native_lang_name, target_lang_name)
+            logger.debug(f"📝 Generated prompt for session:\n{session_system_message[:500]}...")
+        else:
+            # Fall back to default system message (user will need to instruct verbally)
+            logger.warning("⚠️ No language parameters provided - using default system message")
+            session_system_message = self.system_message or TRANSLATION_SYSTEM_MESSAGE
+        
         try:
-            await self._forward_messages(ws)
+            await self._forward_messages(ws, session_system_message)
         except Exception as e:
             logger.error("Translation session error: %s", e)
         finally:

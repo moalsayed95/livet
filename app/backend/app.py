@@ -40,9 +40,6 @@ async def create_app() -> web.Application:
             middlewares=[request_logging_middleware, error_handling_middleware]
         )
 
-        # Setup CORS
-        _setup_cors(app)
-
         # Setup credentials
         credentials = _setup_credentials()
 
@@ -54,6 +51,9 @@ async def create_app() -> web.Application:
 
         # Setup health check routes
         _setup_routes(app)
+        
+        # Setup CORS - must be done AFTER routes are added
+        _setup_cors(app)
 
         logger.info("LiveT translation backend created successfully")
         logger.info("Translation endpoint available at /translate")
@@ -66,16 +66,25 @@ async def create_app() -> web.Application:
 
 
 def _setup_cors(app: web.Application) -> None:
-    """Setup CORS configuration."""
-    cors_setup(app, defaults={
+    """Setup CORS configuration for all routes."""
+    cors = cors_setup(app, defaults={
         "*": ResourceOptions(
             allow_credentials=True,
             expose_headers="*",
             allow_headers="*",
-            allow_methods="*"
+            allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"]
         )
     })
-    logger.debug("CORS configured")
+    
+    # Configure CORS for all existing routes
+    for route in list(app.router.routes()):
+        try:
+            cors.add(route)
+        except ValueError:
+            # Route already has CORS configured or is not configurable
+            pass
+    
+    logger.debug("CORS configured for all routes")
 
 
 def _setup_credentials():
@@ -114,8 +123,9 @@ def _setup_translation_middleware(credentials) -> TranslationMiddleTier:
         )
 
         # Configure middleware parameters for translation
-        middleware.temperature = 0.7 
-        middleware.max_tokens = 800 
+        # Lower temperature = more deterministic, less creative/conversational
+        middleware.temperature = 0.6
+        middleware.max_tokens = 500  # Translations don't need many tokens
         middleware.set_system_message(TRANSLATION_SYSTEM_MESSAGE)
 
         logger.debug("Translation middleware configured successfully")
@@ -145,17 +155,25 @@ async def health_check(request: web.Request) -> web.Response:
 
 
 async def supported_languages_endpoint(request: web.Request) -> web.Response:
-    """Return supported language pairs."""
+    """Return supported languages for dropdown selection."""
     set_request_id()
+    
+    # Convert to list format suitable for frontend dropdowns
+    languages_list = [
+        {"code": code, "name": name}
+        for code, name in settings.supported_languages.items()
+    ]
+    
+    # Sort by name for better UX
+    languages_list.sort(key=lambda x: x["name"])
+    
+    logger.info(f"Returning {len(languages_list)} supported languages")
+    
     return web.json_response({
-        "supported_languages": settings.supported_languages,
-        "message": "Any language pair supported - just say 'translate [language A] to [language B]'",
-        "examples": [
-            "translate German to English",
-            "translate Spanish to French",
-            "translate Japanese to Korean",
-            "translate Chinese to English"
-        ]
+        "languages": languages_list,
+        "default_native": "en",
+        "default_target": "de",
+        "message": "Select your native language and target language, then start translation"
     })
 
 

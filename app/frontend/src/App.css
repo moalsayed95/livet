@@ -19,24 +19,127 @@
 }
 
 .App-header h1 {
-  margin-bottom: 10px;
+  margin-bottom: 5px;
   font-size: 2.5rem;
   text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
 }
 
-.App-header p {
-  margin-bottom: 30px;
-  font-size: 1.2rem;
-  opacity: 0.9;
+.subtitle {
+  margin-bottom: 25px;
+  font-size: 1rem;
+  opacity: 0.8;
 }
 
+/* Language Selection Styles */
+.language-selection {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 20px 30px;
+  border-radius: 16px;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
 
+.language-selector {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.language-selector label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.language-dropdown {
+  padding: 12px 20px;
+  font-size: 1rem;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.15);
+  color: white;
+  cursor: pointer;
+  min-width: 180px;
+  transition: all 0.3s ease;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='white' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 15px center;
+  padding-right: 40px;
+}
+
+.language-dropdown:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.language-dropdown:focus {
+  outline: none;
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.3);
+}
+
+.language-dropdown:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.language-dropdown option {
+  background: #4c1d95;
+  color: white;
+  padding: 10px;
+}
+
+.language-swap {
+  display: flex;
+  align-items: center;
+  padding-top: 20px;
+}
+
+.swap-button {
+  background: rgba(255, 255, 255, 0.2);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  width: 45px;
+  height: 45px;
+  font-size: 1.3rem;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swap-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.3);
+  transform: rotate(180deg);
+}
+
+.swap-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Status Indicator */
 .status-indicator {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-bottom: 20px;
-  font-size: 1rem;
+  font-size: 0.95rem;
+  background: rgba(0, 0, 0, 0.2);
+  padding: 10px 20px;
+  border-radius: 25px;
 }
 
 .status-dot {
@@ -56,22 +159,29 @@
   box-shadow: 0 0 10px #f87171;
 }
 
+/* Button Group */
+.button-group {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
 .translation-button {
   background: linear-gradient(45deg, #ff6b6b, #ee5a24);
   border: none;
   border-radius: 50px;
   color: white;
-  font-size: 1.2rem;
+  font-size: 1.1rem;
   font-weight: bold;
   padding: 15px 30px;
   cursor: pointer;
   transition: all 0.3s ease;
-  margin: 20px 0;
   min-width: 200px;
   box-shadow: 0 4px 15px rgba(0,0,0,0.2);
 }
 
-.translation-button:hover {
+.translation-button:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 6px 20px rgba(0,0,0,0.3);
 }
@@ -92,6 +202,22 @@
   animation: pulse 1s infinite;
 }
 
+.disconnect-button {
+  background: rgba(255, 255, 255, 0.15);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50px;
+  color: white;
+  font-size: 1rem;
+  padding: 12px 25px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.disconnect-button:hover {
+  background: rgba(248, 113, 113, 0.3);
+  border-color: #f87171;
+}
+
 @keyframes pulse {
   0% {
     box-shadow: 0 4px 15px rgba(0,0,0,0.2);
@@ -104,22 +230,35 @@
   }
 }
 
+/* Messages */
 .error-message {
   background: rgba(248, 113, 113, 0.2);
   border: 1px solid #f87171;
   border-radius: 8px;
   padding: 10px 20px;
-  margin: 20px 0;
+  margin: 15px 0;
   color: #fee2e2;
-  font-size: 1rem;
+  font-size: 0.95rem;
 }
 
+.warning-message {
+  background: rgba(251, 191, 36, 0.2);
+  border: 1px solid #fbbf24;
+  border-radius: 8px;
+  padding: 10px 20px;
+  margin: 15px 0;
+  color: #fef3c7;
+  font-size: 0.9rem;
+}
+
+/* Translation Output */
 .translation-output {
   background: rgba(255, 255, 255, 0.1);
   border-radius: 12px;
   padding: 20px;
-  margin: 30px 0;
+  margin: 25px 0;
   max-width: 600px;
+  width: 90%;
   backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
@@ -128,6 +267,7 @@
   margin-top: 0;
   margin-bottom: 15px;
   color: #fbbf24;
+  font-size: 1rem;
 }
 
 .translation-output p {
@@ -145,18 +285,62 @@
   }
 
   .App-header h1 {
-    font-size: 2rem;
+    font-size: 1.8rem;
   }
 
+  .language-selection {
+    flex-direction: column;
+    padding: 15px;
+    gap: 10px;
+  }
+
+  .language-selector {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .language-dropdown {
+    width: 100%;
+    min-width: unset;
+  }
+
+  .language-swap {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+
+  .swap-button {
+    transform: rotate(90deg);
+  }
+
+  .swap-button:hover:not(:disabled) {
+    transform: rotate(270deg);
+  }
+
+  .button-group {
+    flex-direction: column;
+    width: 100%;
+    padding: 0 20px;
+  }
 
   .translation-button {
     font-size: 1rem;
     padding: 12px 24px;
-    min-width: 180px;
+    min-width: unset;
+    width: 100%;
+  }
+
+  .disconnect-button {
+    width: 100%;
+  }
+
+  .status-indicator {
+    font-size: 0.85rem;
+    padding: 8px 15px;
   }
 
   .translation-output {
-    margin-left: 20px;
-    margin-right: 20px;
+    margin-left: 10px;
+    margin-right: 10px;
   }
 }
