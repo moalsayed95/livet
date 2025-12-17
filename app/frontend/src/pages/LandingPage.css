@@ -1,0 +1,177 @@
+.landing-page {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4c1d95 100%);
+  color: white;
+  display: flex;
+  flex-direction: column;
+}
+
+.landing-header {
+  padding: 40px 20px 20px;
+  text-align: center;
+}
+
+.landing-header h1 {
+  font-size: 3rem;
+  margin-bottom: 10px;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.landing-header .subtitle {
+  font-size: 1.2rem;
+  opacity: 0.8;
+}
+
+.landing-content {
+  flex: 1;
+  padding: 20px;
+  max-width: 1000px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.landing-content h2 {
+  text-align: center;
+  margin-bottom: 30px;
+  font-size: 1.5rem;
+  opacity: 0.9;
+}
+
+.mode-cards {
+  display: flex;
+  gap: 30px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.mode-card {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  padding: 30px;
+  width: 380px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(10px);
+}
+
+.mode-card:hover:not(.disabled) {
+  transform: translateY(-5px);
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+}
+
+.mode-card.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mode-card.realtime {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.3) 0%, rgba(139, 92, 246, 0.3) 100%);
+}
+
+.mode-card.speech-sdk {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.3) 0%, rgba(59, 130, 246, 0.3) 100%);
+}
+
+.mode-icon {
+  font-size: 3rem;
+  margin-bottom: 15px;
+}
+
+.mode-card h3 {
+  font-size: 1.4rem;
+  margin-bottom: 12px;
+}
+
+.mode-description {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  opacity: 0.85;
+  margin-bottom: 20px;
+}
+
+.mode-features {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.feature {
+  font-size: 0.9rem;
+  opacity: 0.9;
+}
+
+.mode-latency {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+  padding: 10px 15px;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 15px;
+}
+
+.latency-label {
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
+
+.latency-value {
+  font-weight: bold;
+  color: #4ade80;
+}
+
+.mode-status {
+  text-align: center;
+  padding: 10px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.mode-status.available {
+  background: rgba(74, 222, 128, 0.2);
+  color: #4ade80;
+}
+
+.mode-status.unavailable {
+  background: rgba(248, 113, 113, 0.2);
+  color: #f87171;
+}
+
+.mode-status.loading {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fbbf24;
+}
+
+.error-banner {
+  background: rgba(248, 113, 113, 0.2);
+  border: 1px solid #f87171;
+  border-radius: 12px;
+  padding: 15px 25px;
+  margin-top: 30px;
+  text-align: center;
+}
+
+.landing-footer {
+  padding: 20px;
+  text-align: center;
+  opacity: 0.6;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 768px) {
+  .landing-header h1 {
+    font-size: 2rem;
+  }
+
+  .mode-cards {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .mode-card {
+    width: 100%;
+    max-width: 380px;
+  }
+}

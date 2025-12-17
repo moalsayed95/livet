@@ -1,6 +1,7 @@
 """
 LiveT Real-time Translation Backend Application.
-Provides seamless bidirectional translation via Azure OpenAI Realtime API.
+Provides seamless bidirectional translation via Azure OpenAI Realtime API
+and Azure Speech SDK.
 """
 
 import signal
@@ -49,6 +50,9 @@ async def create_app() -> web.Application:
         # Attach translation endpoint
         translation_middleware.attach_to_app(app, "/translate")
 
+        # Setup Speech SDK endpoint if configured
+        _setup_speech_sdk(app)
+
         # Setup health check routes
         _setup_routes(app)
         
@@ -56,7 +60,9 @@ async def create_app() -> web.Application:
         _setup_cors(app)
 
         logger.info("LiveT translation backend created successfully")
-        logger.info("Translation endpoint available at /translate")
+        logger.info("OpenAI Realtime endpoint available at /translate")
+        if settings.speech_sdk_enabled:
+            logger.info("Speech SDK endpoint available at /translate-sdk")
         logger.info("Health check available at /health")
         return app
 
@@ -85,6 +91,26 @@ def _setup_cors(app: web.Application) -> None:
             pass
     
     logger.debug("CORS configured for all routes")
+
+
+def _setup_speech_sdk(app: web.Application) -> None:
+    """Setup Speech SDK translation endpoint if configured."""
+    if settings.speech_sdk_enabled:
+        try:
+            from speech_sdk.handler import SpeechSDKHandler
+            
+            handler = SpeechSDKHandler(
+                speech_key=settings.speech_key,
+                speech_region=settings.speech_region
+            )
+            handler.attach_to_app(app, "/translate-sdk")
+            logger.info("Speech SDK translation endpoint configured")
+        except ImportError as e:
+            logger.warning(f"Speech SDK module not available: {e}")
+        except Exception as e:
+            logger.error(f"Failed to setup Speech SDK: {e}")
+    else:
+        logger.info("Speech SDK not configured (SPEECH_KEY or SPEECH_REGION missing)")
 
 
 def _setup_credentials():
@@ -140,6 +166,7 @@ def _setup_routes(app: web.Application) -> None:
     """Setup application routes."""
     app.router.add_get("/health", health_check)
     app.router.add_get("/languages", supported_languages_endpoint)
+    app.router.add_get("/languages-sdk", speech_sdk_languages_endpoint)
     logger.debug("Routes configured")
 
 
@@ -150,7 +177,11 @@ async def health_check(request: web.Request) -> web.Response:
         "status": "healthy",
         "service": "livet-translation",
         "version": "1.0.0",
-        "supported_languages": settings.supported_languages
+        "supported_languages": settings.supported_languages,
+        "features": {
+            "realtime_api": True,
+            "speech_sdk": settings.speech_sdk_enabled
+        }
     })
 
 
@@ -174,6 +205,33 @@ async def supported_languages_endpoint(request: web.Request) -> web.Response:
         "default_native": "en",
         "default_target": "de",
         "message": "Select your native language and target language, then start translation"
+    })
+
+
+async def speech_sdk_languages_endpoint(request: web.Request) -> web.Response:
+    """Return supported languages for Speech SDK translation."""
+    set_request_id()
+    
+    if not settings.speech_sdk_enabled:
+        return web.json_response({
+            "error": "Speech SDK not configured",
+            "enabled": False
+        }, status=503)
+    
+    # Convert to list format suitable for frontend dropdowns
+    languages_list = [
+        {"code": code, "name": name}
+        for code, name in settings.supported_languages.items()
+    ]
+    
+    # Sort by name for better UX
+    languages_list.sort(key=lambda x: x["name"])
+    
+    return web.json_response({
+        "languages": languages_list,
+        "enabled": True,
+        "default_native": "en",
+        "default_target": "de"
     })
 
 

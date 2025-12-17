@@ -40,6 +40,22 @@ class Settings:
         # Valid voices: alloy, ash, ballad, coral, echo, sage, shimmer, verse
         return os.environ.get("AZURE_OPENAI_REALTIME_VOICE_CHOICE", "alloy")
 
+    # Azure Speech SDK Settings
+    @property
+    def speech_key(self) -> Optional[str]:
+        """Azure Speech service subscription key."""
+        return os.environ.get("SPEECH_KEY")
+
+    @property
+    def speech_region(self) -> Optional[str]:
+        """Azure Speech service region."""
+        return os.environ.get("SPEECH_REGION")
+
+    @property
+    def speech_sdk_enabled(self) -> bool:
+        """Check if Speech SDK is configured and enabled."""
+        return bool(self.speech_key and self.speech_region)
+
     # Azure Tenant Settings
     @property
     def azure_tenant_id(self) -> Optional[str]:
